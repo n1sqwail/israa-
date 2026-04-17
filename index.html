@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>عالم إسراء الخاص ✨</title>
+    <style>
+        :root {
+            --glass: rgba(255, 255, 255, 0.15);
+            --gold: #d4af37;
+            --correct: #27ae60;
+            --wrong: #c0392b;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #1a1a2e;
+            height: 100vh; margin: 0; display: flex; justify-content: center; align-items: center;
+            overflow: hidden; position: relative;
+        }
+
+        .bg-elements { position: absolute; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .heart, .flower { position: absolute; bottom: -10%; opacity: 0.6; animation: floatUp 6s infinite ease-in; }
+
+        @keyframes floatUp {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-110vh) rotate(360deg); opacity: 0; }
+        }
+
+        /* حاوية اللعبة مع أنميشن الدخول */
+        #game-container {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 50px;
+            padding: 40px; width: 90%; max-width: 850px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            text-align: center; z-index: 10; position: relative;
+            
+            /* أنميشن ظهور الحاوية عند تحميل سؤال جديد */
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+
+        #game-container.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        h2 { font-weight: 300; margin-bottom: 40px; color: #fff; text-shadow: 0 0 10px rgba(255,255,255,0.3); line-height: 1.5; }
+
+        /* تنسيق الخيارات في صف واحد */
+        #options-container {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 15px;
+            scrollbar-width: none;
+        }
+
+        #options-container::-webkit-scrollbar { display: none; }
+
+        .option {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            padding: 15px 28px;
+            border-radius: 100px;
+            color: white; white-space: nowrap;
+            cursor: pointer; transition: all 0.4s ease;
+            font-size: 1rem; flex: 0 0 auto;
+            
+            /* أنميشن ظهور كل خيار ببطء */
+            opacity: 0;
+            transform: scale(0.9);
+            animation: optionEntry 0.5s ease forwards;
+        }
+
+        /* تعريف أنميشن ظهور الخيارات */
+        @keyframes optionEntry {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .option:hover:not(.disabled) { background: rgba(255,255,255,0.3); transform: translateY(-3px) scale(1.03); border-color: var(--gold); }
+        
+        /* أنميشن الضغط (يكبر قليلاً ثم يثبت) */
+        .option:active:not(.disabled) { transform: scale(1.05); transition: 0.1s; }
+
+        .correct { background: var(--correct) !important; box-shadow: 0 0 15px var(--correct); }
+        .wrong { background: var(--wrong) !important; box-shadow: 0 0 15px var(--wrong); }
+        .disabled { pointer-events: none; opacity: 0.7; }
+
+        .btn-start {
+            padding: 15px 50px; border-radius: 100px; border: none;
+            background: #fff; color: #ff4d7d; font-weight: bold; cursor: pointer;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2); transition: 0.3s;
+        }
+
+        /* أنميشن الدخول للشاشة الترحيبية */
+        #welcome-screen.show {
+            animation: screenEntry 0.6s ease;
+        }
+
+        @keyframes screenEntry {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        #score-screen, #quiz-screen { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="bg-elements" id="bg-elements"></div>
+<audio id="bg-music" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg">
+</audio>
+
+<div id="game-container" class="show">
+    <div id="welcome-screen" class="show">
+        <h1 style="font-weight: 200; font-size: 2.5rem;">Welcome to Israa's Garden 🌸</h1>
+        <p style="opacity: 0.8; margin-bottom: 40px; font-style: italic;">How well do you know the things that make her smile?</p>
+        <button class="btn-start" onclick="startGame()">Start The Magic ➔</button>
+    </div>
+
+    <div id="quiz-screen">
+        <h2 id="questionText"></h2>
+        <div id="options-container"></div>
+    </div>
+
+    <div id="score-screen">
+        <h2 style="font-size: 2rem;">Analysis Complete ✨</h2>
+        <div style="font-size: 4rem; color: var(--gold); margin: 20px 0;" id="final-score"></div>
+        <p id="percentage" style="font-size: 1.5rem;"></p>
+        <button class="btn-start" onclick="location.reload()">Re-examine 🔄</button>
+    </div>
+</div>
+
+<script>
+    const rawQuestions = [
+        { q: "مَا هُوَ الفَنُّ الأَدَبِيُّ الَّذِي تَهْواهُ إِسْرَاء؟", options: ["الشِّعْر", "النَّثْر", "المَسْرَح", "الرِّوَايَة"], correct: "الشِّعْر" },
+        { q: "مَا هِيَ السَّيَّارَةُ المُفَضَّلَةُ لَدَى إِسْرَاء؟", options: ["أُودِي (Audi)", "مِرسيدِس", "بِي إِم دَبليو", "جِي كْلَاس"], correct: "أُودِي (Audi)" },
+        { q: "أَيُّ لَوْنٍ هُوَ الأَقْرَبُ لِقَلْبِ إِسْرَاء؟", options: ["الأَزْرَق", "الأَحْمَر", "الأَصْفَر", "الأَخْضَر"], correct: "الأَزْرَق" },
+        { q: "مَا هِيَ شَخْصِيَّةُ الكَرْتُونِ العَالَمِيَّةِ الَّتِي تُحِبُّهَا؟", options: ["هِيـلُو كِيـتِي", "مِيكِي مَاوُس", "سْبُونج بِيـب", "تُوم وَجِيرِي"], correct: "هِيـلُو كِيـتِي" },
+        { q: "مَا هُوَ اسْمُ ابْنِ إِسْرَاء المُسْتَقْبَلِي الَّذِي تُحِبُّهُ؟", options: ["ضِرَار", "أَحْمَد", "يُوسُف", "زَيْد"], correct: "ضِرَار" },
+        { q: "مَا هِيَ الرِّيَاضَةُ الَّتِي تَعْشَقُ إِسْرَاء رُكُوبَهَا؟", options: ["الأَحْصِنَة", "الدَّرَّاجَات", "السِّبَاحَة", "التَّزَلُّج"], correct: "الأَحْصِنَة" },
+        { q: "مَنْ هِيَ الشَّخْصِيَّةُ المُفَضَّلَةُ لَهَا فِي فَتَيَاتِ القُوَّة؟", options: ["بَـابِلـز (Bubbles)", "بْلُوسُوم", "بَاتَر كَاب", "مُوجُو جُوجُو"], correct: "بَـابِلـز (Bubbles)" },
+        { q: "مَا هُوَ جَارُ السَّمَاءِ الَّذِي تَعْشَقُهُ إِسْرَاء؟", options: ["القَمَر", "الشَّمْس", "النُّجُوم", "المِرِّيخ"], correct: "القَمَر" },
+        { q: "مَا هُوَ الحَيَوَانُ الأَلِيفُ الأَقْرَبُ لِقَلْبِ إِسْرَاء؟", options: ["القِـطَط", "الكِلَاب", "العَصَافِير", "السَّنَاجِب"], correct: "القِـطَط" },
+        { q: "مَاذَا تُحِبُّ إِسْرَاء أَنْ تُسَمِّيَ ابْنَتَهَا؟", options: ["وَتِين", "لَيْلَى", "سَارَة", "رِيم"], correct: "وَتِين" },
+        { q: "أَيْنَ تَجِدُ إِسْرَاء رَاحَتَهَا النَّفْسِيَّة؟", options: ["البَحْر", "الغَابَة", "الجِبَال", "الصَّحْرَاء"], correct: "البَحْر" },
+        { q: "مَا هُوَ الشَّيْءُ الَّذِي تَخَافُهُ إِسْرَاء كَثِيراً؟", options: ["مُفَارَقَةُ أَحِبَّتِهَا", "الوَحْدَة", "الظَّلَام", "المُرْتَفَعَات"], correct: "مُفَارَقَةُ أَحِبَّتِهَا" },
+        { q: "مَا هُوَ نَوْعُ التَّوْأَمِ الَّذِي تَتَمَنَّاهُ إِسْرَاء؟", options: ["ضِرَار وَمَيَار", "آدَم وَحَوَّاء", "عُمَر وَزَيْنَب", "حَسَن وَحُسَيْن"], correct: "ضِرَار وَمَيَار" },
+        { q: "مَا هُوَ التَّصَرُّفُ العَاطِفِي الَّذِي تُحِبُّهُ إِسْرَاء؟", options: ["الأَحْضَان", "الهَدَايَا", "الرَّسَائِل", "النُّزْهَات"], correct: "الأَحْضَان" },
+        { q: "مَا هُوَ العِلْمُ الَّذِي تُحِبُّهُ إِسْرَاء؟", options: ["عِلْم الفَلَك", "عِلْم النَّفْس", "عِلْم الِاجْتِمَاع", "عِلْم الأَحْيَاء"], correct: "عِلْم الفَلَك" },
+        { q: "مَنْ هِيَ أَفْضَلُ صَدِيقَاتِ إِسْرَاء؟", options: ["نَسْرِين", "كَرِيمَة", "كَنْزَة", "نُورْهَان", "شَمْشُوم"], correct: "ALL" },
+        { q: "أَيُّ نَوْعٍ مِنَ الحَلَوِيَّاتِ تُفَضِّلُهُ إِسْرَاء؟", options: ["حَلَوِيَّات حَامِضَة", "سُكَّرِيَّة", "مُرَّة", "حَارَّة"], correct: "حَلَوِيَّات حَامِضَة" },
+        { q: "مَعَ مَنْ تَسْتَمْتِعُ إِسْرَاء بِاللَّعْبِ؟", options: ["وَائِل", "وَحْدَهَا", "الجِيرَان", "الأَقَارِب"], correct: "وَائِل" },
+        { q: "مَا هِيَ الهِوَايَةُ اليَدَوِيَّةُ لِإِسْرَاء؟", options: ["الكُرُوشِي", "النَّحْت", "الرَّسْم", "التَّطْرِيز"], correct: "الكُرُوشِي" },
+        { q: "مَا هُوَ المَشْرُوبُ المُفَضَّلُ لِإِسْرَاء؟", options: ["الحَلِيب", "القَهْوَة", "الشَّاي", "العَصِير"], correct: "الحَلِيب" }
+    ];
+
+    let questions = []; let currentIdx = 0; let score = 0;
+
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+        return array;
+    }
+
+    function createFloatingElements() {
+        const container = document.getElementById('bg-elements');
+        setInterval(() => {
+            const el = document.createElement('div');
+            el.innerHTML = Math.random() > 0.5 ? '🌸' : '❤️';
+            el.className = 'heart';
+            el.style.left = Math.random() * 100 + 'vw';
+            el.style.fontSize = (Math.random() * 20 + 15) + 'px';
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 6000);
+        }, 400);
+    }
+
+    function startGame() {
+        // تشغيل الموسيقى (إذا سمح المتصفح)
+        const music = document.getElementById("bg-music");
+        music.play().catch(() => { /* قد يمنع المتصفح التشغيل التلقائي */ });
+        
+        document.getElementById("welcome-screen").style.display = "none";
+        document.getElementById("welcome-screen").classList.remove('show');
+        document.getElementById("quiz-screen").style.display = "block";
+        createFloatingElements();
+        questions = shuffleArray([...rawQuestions]);
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        // إعادة ضبط الأنميشن للحاوية
+        const containerDiv = document.getElementById("game-container");
+        containerDiv.classList.remove('show');
+        
+        // تأخير بسيط لإجبار المتصفح على ملاحظة إزالة الكلاس
+        setTimeout(() => {
+            containerDiv.classList.add('show');
+            
+            const q = questions[currentIdx];
+            document.getElementById("questionText").innerText = q.q;
+            const optionsContainer = document.getElementById("options-container");
+            optionsContainer.innerHTML = "";
+            const shuffledOptions = shuffleArray([...q.options]);
+
+            shuffledOptions.forEach((opt, index) => {
+                const btn = document.createElement("button");
+                btn.innerText = opt;
+                btn.className = "option";
+                
+                // إضافة تأخير دخول مخصص لكل خيار بناءً على ترتيبه
+                btn.style.animationDelay = `${index * 0.15}s`;
+                
+                btn.onclick = () => checkAnswer(opt, btn);
+                optionsContainer.appendChild(btn);
+            });
+        }, 50); // تأخير قصير جداً
+    }
+
+    function checkAnswer(selected, btn) {
+        const q = questions[currentIdx];
+        const allBtns = document.querySelectorAll(".option");
+        allBtns.forEach(b => b.classList.add("disabled"));
+
+        if (q.correct === "ALL" || selected === q.correct) {
+            score++;
+            btn.classList.add("correct");
+        } else {
+            btn.classList.add("wrong");
+            allBtns.forEach(b => { if(b.innerText === q.correct) b.classList.add("correct"); });
+        }
+
+        setTimeout(() => {
+            currentIdx++;
+            if (currentIdx < questions.length) loadQuestion();
+            else showResults();
+        }, 1500); // زيادة وقت الانتظار ليتناسب مع الأنميشن
+    }
+
+    function showResults() {
+        // إعادة ضبط الأنميشن قبل إظهار النتيجة
+        const containerDiv = document.getElementById("game-container");
+        containerDiv.classList.remove('show');
+        
+        setTimeout(() => {
+            containerDiv.classList.add('show');
+            document.getElementById("quiz-screen").style.display = "none";
+            document.getElementById("score-screen").style.display = "block";
+            document.getElementById("final-score").innerText = `${score} / ${questions.length}`;
+            const percent = Math.round((score / questions.length) * 100);
+            document.getElementById("percentage").innerText = `Your knowledge score about Israa is: ${percent}% ✨`;
+        }, 50);
+    }
+</script>
+</body>
+</html>
